@@ -1,0 +1,17 @@
+node_modules/
+out/
+release/
+.npm-cache/
+.electron-cache/
+.electron-builder-cache/
+.cache/
+.tools/
+.tmp-dreamina/
+.tmp-test/
+.env
+.env.local
+*.log
+.view-err.txt
+.preview.pid
+
+screens/
