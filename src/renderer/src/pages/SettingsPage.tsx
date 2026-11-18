@@ -45,6 +45,8 @@ export function SettingsPage({
   })
   const [dreaminaForm, setDreaminaForm] = useState({
     cliPath: state.settings.dreamina.cliPath,
+    imageModel: state.settings.dreamina.imageModel,
+    imageResolution: state.settings.dreamina.imageResolution,
     ffmpegPath: state.settings.dreamina.ffmpegPath
   })
   const [savingArk, setSavingArk] = useState(false)
@@ -59,9 +61,16 @@ export function SettingsPage({
   useEffect(() => {
     setDreaminaForm({
       cliPath: state.settings.dreamina.cliPath,
+      imageModel: state.settings.dreamina.imageModel,
+      imageResolution: state.settings.dreamina.imageResolution,
       ffmpegPath: state.settings.dreamina.ffmpegPath
     })
-  }, [state.settings.dreamina.cliPath, state.settings.dreamina.ffmpegPath])
+  }, [
+    state.settings.dreamina.cliPath,
+    state.settings.dreamina.imageModel,
+    state.settings.dreamina.imageResolution,
+    state.settings.dreamina.ffmpegPath
+  ])
 
   const saveArk = async (): Promise<void> => {
     setSavingArk(true)
@@ -104,6 +113,8 @@ export function SettingsPage({
     try {
       await window.dawn.saveDreamina({
         cliPath: dreaminaForm.cliPath.trim() || 'dreamina-canvas',
+        imageModel: dreaminaForm.imageModel.trim() || 'high_aes_general_v50_flash',
+        imageResolution: dreaminaForm.imageResolution || '2K',
         ffmpegPath: dreaminaForm.ffmpegPath.trim() || 'ffmpeg',
         videoModel: state.settings.dreamina.videoModel,
         videoRatio: state.settings.dreamina.videoRatio,
@@ -112,7 +123,7 @@ export function SettingsPage({
       })
       await onRefreshBootstrap()
       await refreshStatus(false)
-      notify('即梦 CLI 与 FFmpeg 路径已保存。', 'success')
+      notify('即梦 CLI、图片模型与 FFmpeg 路径已保存。', 'success')
     } catch (error) {
       notify(safeError(error), 'error')
     } finally {
@@ -371,6 +382,28 @@ export function SettingsPage({
                   <Terminal size={16} />
                   <input className="input" value={dreaminaForm.cliPath} onChange={(event) => setDreaminaForm({ ...dreaminaForm, cliPath: event.target.value })} />
                 </div>
+              </Field>
+              <Field label="即梦图片模型" hint="第 3 步选择「即梦画布」出图时使用该模型。">
+                <Select
+                  value={dreaminaForm.imageModel}
+                  onChange={(event) => setDreaminaForm({ ...dreaminaForm, imageModel: event.target.value })}
+                >
+                  <option value="high_aes_general_v50_flash">Seedream 5.0 Flash</option>
+                  <option value="jimeng_smart_image_v1">即梦 ImageMax 1.0（支持 4K）</option>
+                  <option value="seedream_5.0_pro">Seedream 5.0 Pro</option>
+                  <option value="seedream_5.5">Seedream 5.5</option>
+                  <option value="jm_image_model_lib_s">即梦 Image 2.5 Pro</option>
+                </Select>
+              </Field>
+              <Field label="即梦图片清晰度" hint="分辨率越高越慢；4K 仅部分模型支持。">
+                <Select
+                  value={dreaminaForm.imageResolution}
+                  onChange={(event) => setDreaminaForm({ ...dreaminaForm, imageResolution: event.target.value })}
+                >
+                  <option value="1.5K">1.5K</option>
+                  <option value="2K">2K（推荐）</option>
+                  <option value="4K">4K</option>
+                </Select>
               </Field>
               <Field label="FFmpeg 路径" className="span-2" hint="用于把逐镜视频合成为完整成片。可填写 ffmpeg 或完整路径。">
                 <div className="input-with-icon">

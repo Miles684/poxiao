@@ -260,6 +260,9 @@ export function registerIpc(services: Services): void {
   })
   ipcMain.handle('dreamina:waitLogin', async (_event, deviceCode: string) => dreamina.waitLogin(deviceCode))
   ipcMain.handle('dreamina:models', async () => dreamina.listVideoModels())
+  ipcMain.handle('dreamina:generateImage', async (_event, input: ImageGenerateInput) =>
+    dreamina.generateImage(input)
+  )
   ipcMain.handle('dreamina:prepareVideo', async (_event, input: VideoPrepareInput) => dreamina.prepareVideo(input))
   ipcMain.handle('dreamina:startVideo', async (_event, input: VideoStartInput) =>
     dreamina.startVideo(input.projectId, input.shotId, input.nodeId, input.ceiling)

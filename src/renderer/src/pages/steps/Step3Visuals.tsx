@@ -9,7 +9,7 @@ import {
   Users,
   WandSparkles
 } from 'lucide-react'
-import type { AppSettings, Character, Project, Scene } from '@shared/types'
+import type { AppSettings, Character, ImageGenerateInput, ImageProvider, Project, Scene } from '@shared/types'
 import { Button, useToast } from '../../lib/ui'
 import { cn, safeError } from '../../lib/utils'
 
@@ -34,7 +34,11 @@ export function Step3Visuals({
   const [tab, setTab] = useState<TargetType>('character')
   const [busyIds, setBusyIds] = useState<Record<string, string>>({})
   const [bulk, setBulk] = useState(false)
+  const [providerBusy, setProviderBusy] = useState(false)
   const script = project.script
+  const provider: ImageProvider = project.imageProvider === 'dreamina' ? 'dreamina' : 'ark'
+  const imageResolution: ImageGenerateInput['resolution'] =
+    provider === 'dreamina' ? (settings.dreamina.imageResolution as ImageGenerateInput['resolution']) : settings.ark.imageResolution
   const projectRef = useRef(project)
   projectRef.current = project
 
@@ -111,6 +115,19 @@ export function Step3Visuals({
     }
   }
 
+  const switchProvider = async (next: ImageProvider): Promise<void> => {
+    if (next === provider || providerBusy) return
+    setProviderBusy(true)
+    try {
+      applyProject(await updateProject({ imageProvider: next }))
+      notify(next === 'dreamina' ? '出图通道已切到即梦画布。' : '出图通道已切回火山方舟。', 'success')
+    } catch (error) {
+      notify(safeError(error), 'error')
+    } finally {
+      setProviderBusy(false)
+    }
+  }
+
   const generateImage = async (targetType: TargetType, targetId: string, prompt: string): Promise<void> => {
     if (!prompt.trim()) {
       notify('请先生成或填写绘图提示词。', 'error')
@@ -125,7 +142,8 @@ export function Step3Visuals({
         targetId,
         prompt,
         ratio: targetType === 'character' ? '3:4' : project.ratio,
-        resolution: settings.ark.imageResolution
+        resolution: imageResolution,
+        provider
       })
       applyProject(result.project)
     } catch (error) {
@@ -200,8 +218,27 @@ export function Step3Visuals({
           </button>
         </div>
         <div className="visual-toolbar-right">
+          <div className="segmented-tabs">
+            <button
+              className={cn(provider === 'ark' && 'active')}
+              disabled={providerBusy}
+              onClick={() => void switchProvider('ark')}
+            >
+              方舟 Seedream
+            </button>
+            <button
+              className={cn(provider === 'dreamina' && 'active')}
+              disabled={providerBusy}
+              onClick={() => void switchProvider('dreamina')}
+            >
+              即梦画布
+            </button>
+          </div>
           <span className="model-note">
-            <Sparkles size={13} /> Seedream 5.0 Flash · {settings.ark.imageResolution}
+            <Sparkles size={13} />
+            {provider === 'ark'
+              ? `Seedream 5.0 Flash · ${settings.ark.imageResolution}`
+              : `即梦 ${settings.dreamina.imageModel} · ${settings.dreamina.imageResolution}`}
           </span>
           <Button variant="ghost" size="sm" loading={bulk} onClick={fillMissingPrompts} icon={<WandSparkles size={14} />}>
             补齐当前分类提示词
@@ -242,7 +279,8 @@ export function Step3Visuals({
       <div className="tip-strip">
         <ImageIcon size={15} />
         <span>
-          角色参考图固定为 3:4 定妆照，场景参考图使用项目画幅 {project.ratio}。生成的图片与提示词会自动进入资产库，供后续视频生成引用。
+          角色参考图固定为 3:4 定妆照，场景参考图使用项目画幅 {project.ratio}。当前出图通道：
+          {provider === 'ark' ? '火山方舟 Seedream' : '本机即梦画布 CLI'}。生成的图片与提示词会自动进入资产库，供后续视频生成引用。
         </span>
       </div>
 

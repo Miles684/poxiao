@@ -126,7 +126,8 @@ const VIDEO_PROMPT_COMMON = `你是“破晓”创作工作室的 AI 视频导�
 3. 画面描述必须具体、可拍：主体、外观、服装、动作、环境、光线、色彩、景别、机位、运镜与落幅。不要用空泛的“电影感”“高级感”代替摄影语言。
 4. 不要生成字幕、文字、Logo、水印；不要把分镜标题、镜头编号、制作备注写进提示词正文。
 5. 严格遵循下方对应模型的创作规范。官方字段名、顺序、参考标签、时间写法不得改动；如通用要求与官方模板冲突，以官方模板为准。
-6. 只输出严格 JSON，不要 Markdown 代码块，不要解释，不要输出 JSON 之外的任何文字。`
+6. **镜头衔接是硬约束**：前后镜头必须像同一次实拍连续拍摄，画面自然衔接、主体不穿帮。每镜开头要承接上一镜结尾的画面状态（人物位置、朝向、姿态、道具、光线、景别、轴线），结尾要为下一镜留下可承接的状态；全片造型、道具、光源、场景布局保持一致，禁止镜像翻转与凭空出现/消失。批量生成时必须逐镜与相邻镜头互相核对，接不上就重写。
+7. 只输出严格 JSON，不要 Markdown 代码块，不要解释，不要输出 JSON 之外的任何文字。`
 
 const SEEDANCE_CONTRACT = `【Seedance 2.0 输出契约】
 每个镜头只返回一个 videoPrompt 字符串，按 Seedance 2.0 进阶公式自然成段，不要分标题、不要分点。保留原镜 id 与 number。
@@ -357,6 +358,29 @@ function shotPayload(project: Project, shot: Shot, model: VideoPromptModel): Rec
   }
 }
 
+function neighborAnchors(project: Project, target: Shot): string[] {
+  const shots = project.storyboard?.shots || []
+  const index = shots.findIndex((shot) => shot.id === target.id)
+  if (index < 0) return []
+  const pick = (shot: Shot | undefined, label: string): string => {
+    if (!shot) return `${label}：无（本镜是首镜/末镜）`
+    const prompt = (shot.videoPrompt || '').trim()
+    const negative = (shot.negativePrompt || '').trim()
+    const lines = [
+      `${label}·镜头 ${shot.number}${shot.title ? `《${shot.title}》` : ''}｜${shot.shotSize}｜${shot.duration}s｜${shot.transition}`,
+      prompt ? `已写提示词（结尾状态以此为准）：${prompt.slice(0, 600)}` : '尚未写提示词，只按分镜描述衔接。',
+      negative ? `负向控制：${negative.slice(0, 200)}` : ''
+    ].filter(Boolean)
+    return lines.join('\n')
+  }
+  return [
+    '【相邻镜头衔接锚点（硬约束：本镜必须与前后镜连得上）】',
+    pick(shots[index - 1], '上一镜'),
+    pick(shots[index + 1], '下一镜'),
+    '要求：本镜开头承接上一镜结尾的人物位置、朝向、姿态、手中道具、光线与景别；本镜结尾为下一镜留下可承接的状态。造型、道具、光源、场景布局与轴线不得跳变，禁止镜像翻转或主体凭空出现/消失。'
+  ]
+}
+
 function promptUserContent(project: Project, shots: Shot[], model: VideoPromptModel, target?: Shot): string {
   const meta = videoPromptModelMeta(model)
   const storyboard = project.storyboard?.shots || []
@@ -388,7 +412,8 @@ function promptUserContent(project: Project, shots: Shot[], model: VideoPromptMo
     '',
     target
       ? '【本次只重写这一镜】不要改写其他镜头；输出 JSON 的 shots 数组只包含这一镜。'
-      : '请为分镜表中的每一个镜头各生成一条提示词，保留原镜 id 和 number，不要遗漏。'
+      : '请为分镜表中的每一个镜头各生成一条提示词，保留原镜 id 和 number，不要遗漏；相邻镜头必须互相衔接，不得穿帮。',
+    ...(target ? ['', ...neighborAnchors(project, target)] : [])
   ].join('\n')
 }
 

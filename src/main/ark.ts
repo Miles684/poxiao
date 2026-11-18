@@ -407,7 +407,11 @@ export class ArkService {
     const prompt = input.prompt.trim()
     if (!prompt) throw new ArkError('绘画提示词不能为空。')
     const cfg = this.config()
-    const size = imagePixels(input.ratio, input.resolution)
+    const allowedResolutions = ['1K', '1.5K', '2K'] as const
+    const resolution = (allowedResolutions as readonly string[]).includes(input.resolution)
+      ? (input.resolution as (typeof allowedResolutions)[number])
+      : cfg.imageResolution
+    const size = imagePixels(input.ratio, resolution)
     let response: Response
     try {
       response = await fetch(`${cfg.baseUrl}/images/generations`, {

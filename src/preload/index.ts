@@ -64,7 +64,8 @@ const api: DawnAPI = {
   generateVideoPrompts: (projectId: string) => invoke<Project>('ark:generateVideoPrompts', projectId),
   generateVideoPrompt: (projectId: string, shotId: string) =>
     invoke<{ project: Project; prompt: string }>('ark:generateVideoPrompt', projectId, shotId),
-  generateImage: (input: ImageGenerateInput) => invoke<ImageGenerateResult>('ark:generateImage', input),
+  generateImage: (input: ImageGenerateInput) =>
+    invoke<ImageGenerateResult>(input.provider === 'dreamina' ? 'dreamina:generateImage' : 'ark:generateImage', input),
   dreaminaStatus: () => invoke<DreaminaStatus>('dreamina:status'),
   dreaminaLogin: () => invoke<LoginChallenge>('dreamina:login'),
   dreaminaWaitLogin: (deviceCode: string) => invoke<LoginWaitResult>('dreamina:waitLogin', deviceCode),

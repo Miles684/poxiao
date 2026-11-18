@@ -53,6 +53,8 @@ export function defaultVideosSettings(): AppSettings['dreamina'] {
     videoRatio: '16:9',
     videoResolution: '720p',
     videoDuration: 5,
+    imageModel: 'high_aes_general_v50_flash',
+    imageResolution: '2K',
     ffmpegPath: 'ffmpeg'
   }
 }
@@ -96,6 +98,7 @@ export function createProject(input: ProjectCreateInput): Project {
     audience: input.audience || '大众',
     brief: input.brief || '',
     promptModel: DEFAULT_VIDEO_PROMPT_MODEL,
+    imageProvider: 'ark',
     dreaminaResources: {},
     videoSettings: {
       model: 'seedance_2.0_vip',
@@ -126,6 +129,7 @@ export function normalizeProject(project: Project): Project {
     dreaminaResources: { ...(project.dreaminaResources || {}) },
     completedSteps: (project.completedSteps || []).filter((n) => n >= 1 && n <= 5) as WorkflowStep[],
     promptModel: resolveVideoPromptModel(project.promptModel),
+    imageProvider: project.imageProvider === 'dreamina' ? 'dreamina' : 'ark',
     videoSettings: { ...base.videoSettings, ...(project.videoSettings || {}) }
   }
   if (merged.storyboard) {

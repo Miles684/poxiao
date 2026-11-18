@@ -108,6 +108,9 @@ export interface VideoSettings {
   promptLanguage: 'zh' | 'en'
 }
 
+/** 参考图出图通道：火山方舟 Seedream，或本机即梦画布 CLI。 */
+export type ImageProvider = 'ark' | 'dreamina'
+
 export interface Project {
   id: string
   name: string
@@ -124,6 +127,7 @@ export interface Project {
   script?: ScriptData
   storyboard?: StoryboardData
   promptModel?: VideoPromptModel
+  imageProvider?: ImageProvider
   assetCategoryIds?: string[]
   dreaminaProjectId?: string
   dreaminaResources: Record<string, string>
@@ -186,6 +190,8 @@ export interface DreaminaSettings {
   videoRatio: string
   videoResolution: string
   videoDuration: number
+  imageModel: string
+  imageResolution: string
   ffmpegPath: string
 }
 
@@ -292,7 +298,8 @@ export interface ImageGenerateInput {
   targetId: string
   prompt: string
   ratio: string
-  resolution: '1K' | '1.5K' | '2K'
+  resolution: '1K' | '1.5K' | '2K' | '4K'
+  provider?: ImageProvider
 }
 
 export interface ImageGenerateResult {
@@ -376,6 +383,8 @@ export interface SaveDreaminaInput {
   videoRatio: string
   videoResolution: string
   videoDuration: number
+  imageModel: string
+  imageResolution: string
   ffmpegPath: string
 }
 

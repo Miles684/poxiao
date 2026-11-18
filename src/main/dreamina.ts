@@ -10,6 +10,8 @@ import type {
 
   DreaminaStatus,
   DreaminaVideoModel,
+  ImageGenerateInput,
+  ImageGenerateResult,
   LoginChallenge,
   LoginWaitResult,
   Project,
@@ -224,6 +226,119 @@ export class DreaminaService {
     const id = data.project?.projectId
     if (!id) throw new CliError('即梦画布创建失败：没有返回 projectId。')
     return await this.store.updateProject(project.id, { dreaminaProjectId: id })
+  }
+
+  /**
+   * 走即梦画布 CLI 出参考图：node create image 会一次跑完（图片任务自动批准），
+   * 再把资源下载到本地 library，与方舟通道落到同一套资产结构里。
+   */
+  async generateImage(input: ImageGenerateInput): Promise<ImageGenerateResult> {
+    let project = await this.getProject(input.projectId)
+    if (!project.script) throw new CliError('请先完成角色与场景设定。')
+    const target =
+      input.targetType === 'character'
+        ? project.script.characters.find((character) => character.id === input.targetId)
+        : project.script.scenes.find((scene) => scene.id === input.targetId)
+    if (!target) throw new CliError('未找到需要生成图片的角色或场景。')
+    const prompt = input.prompt.trim()
+    if (!prompt) throw new CliError('绘画提示词不能为空。')
+
+    const state = await this.status()
+    if (!state.loggedIn) throw new CliError('即梦尚未登录，请先到「设置 · 即梦 CLI」完成登录。')
+
+    project = await this.ensureCanvas(project)
+    const storeSettings = this.store.get().settings.dreamina
+    const model = storeSettings.imageModel || 'high_aes_general_v50_flash'
+    const resolution = ['1K', '1.5K', '2K', '4K'].includes(input.resolution)
+      ? input.resolution
+      : storeSettings.imageResolution || '2K'
+    const targetName = (target as { name?: string }).name || '参考图'
+    const title = `破晓 · ${targetName} · ${input.targetType === 'character' ? '角色参考' : '场景参考'}`.slice(0, 500)
+
+    const created = await this.run(
+      [
+        'node',
+        'create',
+        'image',
+        '--project-id',
+        project.dreaminaProjectId!,
+        '--mode',
+        't2i',
+        '--model',
+        model,
+        '--prompt',
+        prompt,
+        '--ratio',
+        input.ratio,
+        '--resolution',
+        resolution,
+        '--count',
+        '1',
+        '--title',
+        title,
+        '--run',
+        '--wait',
+        '--timeout',
+        '6m'
+      ],
+      600_000
+    )
+    const data = this.unwrap(created)
+    const resources = (data.submission?.resources || data.resources || []) as Array<{
+      resourceId?: string
+      state?: string
+    }>
+    const resourceId =
+      resources.find((item) => item.state === 'succeeded' && item.resourceId)?.resourceId ||
+      resources.find((item) => item.resourceId)?.resourceId
+    if (!resourceId) throw new CliError('即梦画布完成了出图，但没有返回可下载的图片资源。')
+
+    const filePath = this.store.createAssetPath(
+      project.id,
+      input.targetType === 'character' ? 'characters' : 'scenes',
+      '.png'
+    )
+    await fsp.rm(filePath, { force: true })
+    const downloaded = this.unwrap(
+      await this.run(
+        ['resource', 'download', resourceId, '--project-id', project.dreaminaProjectId!, '--output', filePath],
+        180_000
+      )
+    )
+    const savedPath = downloaded.path && fs.existsSync(downloaded.path) ? downloaded.path : filePath
+    if (!fs.existsSync(savedPath) || fs.statSync(savedPath).size === 0) throw new CliError('图片保存失败。')
+
+    const asset = await this.store.addAsset({
+      projectId: project.id,
+      categoryId: input.targetType === 'character' ? 'cat_character' : 'cat_scene',
+      name:
+        input.targetType === 'character' ? `${targetName} · 角色参考` : `${targetName} · 场景参考`,
+      kind: input.targetType,
+      prompt,
+      filePath: savedPath,
+      source: 'dreamina',
+      targetType: input.targetType,
+      targetId: input.targetId,
+      meta: { ratio: input.ratio, resolution, model, provider: 'dreamina', resourceId }
+    })
+
+    const next = await this.store.mutateProject(project.id, (current) => {
+      if (!current.script) throw new CliError('请先完成角色与场景设定。')
+      const currentTarget =
+        input.targetType === 'character'
+          ? current.script.characters.find((character) => character.id === input.targetId)
+          : current.script.scenes.find((scene) => scene.id === input.targetId)
+      if (!currentTarget) throw new CliError('未找到需要生成图片的角色或场景。')
+      currentTarget.prompt = prompt
+      currentTarget.imageAssetId = asset.id
+      currentTarget.imagePath = savedPath
+      currentTarget.status = 'image'
+      current.completedSteps = Array.from(
+        new Set([...(current.completedSteps || []), 3])
+      ) as Project['completedSteps']
+      current.status = 'visual'
+    })
+    return { project: next, asset, filePath: savedPath }
   }
 
   private async uploadReference(project: Project, asset: Asset): Promise<{ project: Project; resourceId: string }> {
@@ -546,7 +661,7 @@ export class DreaminaService {
     const output = path.join(dir, `破晓-${project.name.replace(/[^\w\u4e00-\u9fa5-]+/g, '-')}-成片.mp4`)
     const listPath = path.join(dir, 'concat.txt')
     const list = files
-      .map((file) => `file '${file.replace(/\\/g, '/').replace(/'/g, "'\\''")}'`)
+      .map((file) => `file '${toConcatUrl(file)}'`)
       .join('\n')
     await fsp.writeFile(listPath, list, 'utf8')
     try {
@@ -669,6 +784,12 @@ export function resolveExecutable(input: string): string {
         ]
       : []
   return candidates.find((candidate) => fs.existsSync(candidate)) || ''
+}
+
+function toConcatUrl(file: string): string {
+  const normalized = file.replace(/\\/g, '/').replace(/'/g, "'\\''")
+  if (process.platform === 'win32' && /^[a-zA-Z]:/.test(normalized)) return `file:${normalized}`
+  return normalized
 }
 
 function clampNumber(value: number, min: number, max: number): number {
